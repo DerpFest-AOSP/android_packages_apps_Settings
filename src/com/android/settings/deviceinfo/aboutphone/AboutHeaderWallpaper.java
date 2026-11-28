@@ -61,31 +61,63 @@ public final class AboutHeaderWallpaper {
 
     /** Returns the current system wallpaper, or a color stand-in when a live frame is required. */
     public static Source load(Context context) {
+        return load(context, WallpaperManager.FLAG_SYSTEM, "home", true);
+    }
+
+    /**
+     * Wallpaper shown on the lock screen. A separate lock wallpaper is preferred; otherwise the
+     * lock screen shares the home wallpaper. Emoji wallpapers are read for that destination.
+     * Other live wallpapers are captured only when the lock screen shares the wallpaper behind
+     * this window, because a separate live wallpaper cannot be screenshotted from Settings.
+     */
+    public static Source loadLock(Context context) {
+        WallpaperManager manager = WallpaperManager.getInstance(context);
+        boolean separate = false;
+        try {
+            separate = manager.getWallpaperId(WallpaperManager.FLAG_LOCK) >= 0;
+        } catch (RuntimeException exception) {
+            Log.w(TAG, "Unable to identify the lock wallpaper", exception);
+        }
+        int which = separate ? WallpaperManager.FLAG_LOCK : WallpaperManager.FLAG_SYSTEM;
+        return load(context, which, separate ? "lock" : "home", !separate);
+    }
+
+    private static Source load(Context context, int which, String emojiDestination,
+            boolean allowLiveCapture) {
         WallpaperManager manager = WallpaperManager.getInstance(context);
         WallpaperInfo info;
         try {
-            info = manager.getWallpaperInfo(WallpaperManager.FLAG_SYSTEM);
+            info = manager.getWallpaperInfo(which);
         } catch (RuntimeException exception) {
-            Log.w(TAG, "Unable to identify the header wallpaper", exception);
+            Log.w(TAG, "Unable to identify the wallpaper", exception);
             info = null;
         }
         if (info == null) {
-            return new Source(false, manager.getDrawable(WallpaperManager.FLAG_SYSTEM));
-        }
-        int color = Color.TRANSPARENT;
-        try {
-            if (manager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) != null) {
-                color = manager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
-                        .getPrimaryColor().toArgb();
+            Drawable drawable = null;
+            try {
+                drawable = manager.getDrawable(which);
+            } catch (RuntimeException exception) {
+                Log.w(TAG, "Unable to read the wallpaper image", exception);
             }
-        } catch (RuntimeException exception) {
-            Log.w(TAG, "Unable to read header wallpaper colors", exception);
+            return new Source(false, drawable);
         }
+        int color = wallpaperColor(manager, which);
         if (EMOJI_WALLPAPER_PACKAGE.equals(info.getPackageName())) {
-            Drawable emoji = loadEmojiWallpaper(context);
+            Drawable emoji = loadEmojiWallpaper(context, emojiDestination);
             return new Source(false, emoji != null ? emoji : new ColorDrawable(color));
         }
-        return new Source(true, new ColorDrawable(color));
+        return new Source(allowLiveCapture, new ColorDrawable(color));
+    }
+
+    private static int wallpaperColor(WallpaperManager manager, int which) {
+        try {
+            if (manager.getWallpaperColors(which) != null) {
+                return manager.getWallpaperColors(which).getPrimaryColor().toArgb();
+            }
+        } catch (RuntimeException exception) {
+            Log.w(TAG, "Unable to read wallpaper colors", exception);
+        }
+        return Color.TRANSPARENT;
     }
 
     /** Captures only the wallpaper layer. Returns null until the engine has produced a frame. */
@@ -139,12 +171,12 @@ public final class AboutHeaderWallpaper {
     }
 
     @Nullable
-    private static Drawable loadEmojiWallpaper(Context context) {
+    private static Drawable loadEmojiWallpaper(Context context, String destination) {
         try {
             Uri current = Uri.parse("content://" + EMOJI_AUTHORITY + "/currentwallpapers");
             try (Cursor cursor = context.getContentResolver()
                     .query(current, null, null, null, null)) {
-                Uri imageUri = emojiWallpaperImageUri(cursor);
+                Uri imageUri = emojiWallpaperImageUri(cursor, destination);
                 if (imageUri == null) {
                     return null;
                 }
@@ -180,7 +212,7 @@ public final class AboutHeaderWallpaper {
     }
 
     @Nullable
-    static Uri emojiWallpaperImageUri(@Nullable Cursor cursor) {
+    static Uri emojiWallpaperImageUri(@Nullable Cursor cursor, String wantedDestination) {
         if (cursor == null) {
             return null;
         }
@@ -190,7 +222,7 @@ public final class AboutHeaderWallpaper {
             return null;
         }
         while (cursor.moveToNext()) {
-            if (!"home".equals(cursor.getString(destination)) || cursor.isNull(preview)) {
+            if (!wantedDestination.equals(cursor.getString(destination)) || cursor.isNull(preview)) {
                 continue;
             }
             Uri config = Uri.parse(cursor.getString(preview));
