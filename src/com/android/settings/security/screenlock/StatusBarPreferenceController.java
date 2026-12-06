@@ -18,6 +18,7 @@ package com.android.settings.security.screenlock;
 
 import android.app.admin.DevicePolicyManager;
 import android.content.Context;
+import android.util.Log;
 
 import androidx.preference.Preference;
 import androidx.preference.TwoStatePreference;
@@ -30,6 +31,8 @@ import lineageos.providers.LineageSettings;
 
 public class StatusBarPreferenceController extends AbstractPreferenceController
         implements PreferenceControllerMixin, Preference.OnPreferenceChangeListener {
+
+    private static final String TAG = "StatusBarPreferenceController";
 
     static final String KEY_STATUS_BAR_SHOWN_ON_SECURE_KEYGUARD =
             "status_bar_shown_on_secure_keyguard";
@@ -70,18 +73,31 @@ public class StatusBarPreferenceController extends AbstractPreferenceController
 
     @Override
     public void updateState(Preference preference) {
-        ((TwoStatePreference) preference).setChecked(LineageSettings.Secure.getInt(
+        ((TwoStatePreference) preference).setChecked(LineageSettings.Secure.getIntForUser(
                 mContext.getContentResolver(),
                 LineageSettings.Secure.QS_TILES_TOGGLEABLE_ON_LOCK_SCREEN,
-                1) == 1);
+                1, mUserId) == 1);
     }
 
     @Override
     public boolean onPreferenceChange(Preference preference, Object newValue) {
-        LineageSettings.Secure.putInt(
-                mContext.getContentResolver(),
-                LineageSettings.Secure.QS_TILES_TOGGLEABLE_ON_LOCK_SCREEN,
-                (Boolean) newValue ? 1 : 0);
-        return true;
+        final int value = Boolean.TRUE.equals(newValue) ? 1 : 0;
+        try {
+            if (!LineageSettings.Secure.putIntForUser(
+                    mContext.getContentResolver(),
+                    LineageSettings.Secure.QS_TILES_TOGGLEABLE_ON_LOCK_SCREEN,
+                    value,
+                    mUserId)) {
+                return false;
+            }
+            return LineageSettings.Secure.getIntForUser(
+                    mContext.getContentResolver(),
+                    LineageSettings.Secure.QS_TILES_TOGGLEABLE_ON_LOCK_SCREEN,
+                    1 - value,
+                    mUserId) == value;
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Failed to save lockscreen quick settings setting", e);
+            return false;
+        }
     }
 }

@@ -706,6 +706,7 @@ public class ChooseLockGeneric extends SettingsActivity {
         }
 
         private void buildUnlockSettingsPreferenceControllers() {
+            mUnlockSettingsControllers.clear();
             mUnlockSettingsControllers.add(new PatternVisiblePreferenceController(
                     getContext(), mUserId, mLockPatternUtils));
             mUnlockSettingsControllers.add(new PatternErrorVisiblePreferenceController(
@@ -719,8 +720,6 @@ public class ChooseLockGeneric extends SettingsActivity {
             mUnlockSettingsControllers.add(new StatusBarPreferenceController(
                     getContext(), mUserId, mLockPatternUtils));
             mUnlockSettingsControllers.add(new PowerButtonInstantLockPreferenceController(
-                    getContext(), mUserId, mLockPatternUtils));
-            mUnlockSettingsControllers.add(new StatusBarPreferenceController(
                     getContext(), mUserId, mLockPatternUtils));
             mUnlockSettingsControllers.add(new LockAfterTimeoutPreferenceController(
                     getContext(), mUserId, mLockPatternUtils));
